@@ -1,0 +1,58 @@
+{
+  "name": "flrrc-engine",
+  "displayName": "FLRRC Engine",
+  "description": "An independent developer chat sidebar for the FLRRC Engine.",
+  "version": "0.1.0",
+  "publisher": "flrrc",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AdhimulamBhargavSaiViswanath-05/flrrc-vscode-extension.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onView:flrrcEngine.sidebar"
+  ],
+  "main": "./out/src/extension.js",
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/webview.test.js",
+    "package": "vsce package"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "flrrcEngine",
+          "title": "FLRRC Engine",
+          "icon": "resources/flrrc-engine.svg"
+        }
+      ]
+    },
+    "views": {
+      "flrrcEngine": [
+        {
+          "id": "flrrcEngine.sidebar",
+          "name": "FLRRC Engine",
+          "type": "webview"
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^5.8.3"
+  },
+  "overrides": {
+    "minimatch": "^11.0.9"
+  }
+}
