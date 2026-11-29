@@ -1,3 +1,5 @@
+import { MAX_QUESTION_LENGTH } from "./constants";
+
 export function getWebviewHtml(nonce: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -99,6 +101,15 @@ export function getWebviewHtml(nonce: string): string {
       line-height: 1.5;
     }
 
+    .privacy-notice {
+      margin: 0;
+      padding: 8px 12px;
+      color: var(--vscode-descriptionForeground);
+      border-bottom: 1px solid var(--vscode-panel-border);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
     .message {
       max-width: 100%;
       padding: 10px 11px;
@@ -117,6 +128,12 @@ export function getWebviewHtml(nonce: string): string {
       align-self: stretch;
       background: var(--vscode-editor-background);
       border: 1px solid var(--vscode-panel-border);
+    }
+
+    .message.error {
+      align-self: stretch;
+      border: 1px solid var(--vscode-inputValidation-errorBorder);
+      background: var(--vscode-inputValidation-errorBackground);
     }
 
     .message-label {
@@ -178,15 +195,17 @@ export function getWebviewHtml(nonce: string): string {
     <div class="brand"><span class="brand-mark" aria-hidden="true">F</span><span>FLRRC Engine</span></div>
     <button class="new-chat" id="new-chat" type="button" aria-label="Start a new chat">New Chat</button>
   </header>
+  <p class="privacy-notice">Submitted questions are sent to the public Hugging Face FLRRC Space for inference. Do not include sensitive information.</p>
   <main class="messages" id="messages" aria-live="polite">
-    <p class="empty-state" id="empty-state">Start a conversation. Model integration is not connected yet.</p>
+    <p class="empty-state" id="empty-state">Ask a question to get a response from FLRRC Engine.</p>
   </main>
-  <div class="loading" id="loading" role="status" aria-live="polite" hidden>Preparing temporary response...</div>
+  <div class="loading" id="loading" role="status" aria-live="polite" hidden>Waiting for the FLRRC model...</div>
   <form class="composer" id="composer">
-    <textarea id="message-input" rows="1" aria-label="Message" placeholder="Ask FLRRC Engine…" required></textarea>
+    <textarea id="message-input" rows="1" maxlength="${MAX_QUESTION_LENGTH}" aria-label="Message" placeholder="Ask FLRRC Engine…" required></textarea>
     <button class="send" id="send-button" type="submit">Send</button>
   </form>
   <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
     const form = document.querySelector("#composer");
     const input = document.querySelector("#message-input");
     const messages = document.querySelector("#messages");
@@ -194,15 +213,15 @@ export function getWebviewHtml(nonce: string): string {
     const loading = document.querySelector("#loading");
     const sendButton = document.querySelector("#send-button");
     const newChatButton = document.querySelector("#new-chat");
-    let responseTimer;
+    let pendingRequestId;
 
-    function addMessage(role, text) {
+    function addMessage(role, text, labelText) {
       emptyState.remove();
       const message = document.createElement("article");
       message.className = "message " + role;
       const label = document.createElement("span");
       label.className = "message-label";
-      label.textContent = role === "user" ? "You" : "FLRRC Engine";
+      label.textContent = labelText || (role === "user" ? "You" : "FLRRC Engine");
       const content = document.createElement("p");
       content.textContent = text;
       message.append(label, content);
@@ -219,16 +238,30 @@ export function getWebviewHtml(nonce: string): string {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const text = input.value.trim();
-      if (!text || responseTimer !== undefined) return;
+      if (!text || pendingRequestId !== undefined) return;
+      const requestId = crypto.randomUUID();
+      pendingRequestId = requestId;
       addMessage("user", text);
       input.value = "";
       setLoading(true);
-      responseTimer = window.setTimeout(() => {
-        responseTimer = undefined;
+      vscode.postMessage({ type: "submit", requestId, question: text });
+    });
+
+    window.addEventListener("message", (event) => {
+      const message = event.data;
+      if (!message || message.requestId !== pendingRequestId) return;
+
+      if (message.type === "response" && typeof message.response === "string") {
+        pendingRequestId = undefined;
         setLoading(false);
-        addMessage("assistant", "Temporary placeholder response - model integration is pending.");
+        addMessage("assistant", message.response);
         input.focus();
-      }, 650);
+      } else if (message.type === "error" && typeof message.message === "string") {
+        pendingRequestId = undefined;
+        setLoading(false);
+        addMessage("error", message.message, "Request failed");
+        input.focus();
+      }
     });
 
     input.addEventListener("keydown", (event) => {
@@ -239,9 +272,9 @@ export function getWebviewHtml(nonce: string): string {
     });
 
     newChatButton.addEventListener("click", () => {
-      if (responseTimer !== undefined) {
-        window.clearTimeout(responseTimer);
-        responseTimer = undefined;
+      if (pendingRequestId !== undefined) {
+        vscode.postMessage({ type: "cancel", requestId: pendingRequestId });
+        pendingRequestId = undefined;
       }
       setLoading(false);
       messages.replaceChildren(emptyState);
