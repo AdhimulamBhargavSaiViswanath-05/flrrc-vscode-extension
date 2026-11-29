@@ -6,5 +6,4 @@ test/**
 tsconfig.json
 **/*.ts
 **/*.map
-node_modules/**
 out/test/**

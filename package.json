@@ -23,7 +23,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "test": "npm run compile && node --test out/test/webview.test.js",
+    "test": "npm run compile && node --test out/test/chatMessageHandler.test.js out/test/gradioService.test.js out/test/manifest.test.js out/test/webview.test.js",
     "package": "vsce package"
   },
   "contributes": {
@@ -45,6 +45,9 @@
         }
       ]
     }
+  },
+  "dependencies": {
+    "@gradio/client": "2.8.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
