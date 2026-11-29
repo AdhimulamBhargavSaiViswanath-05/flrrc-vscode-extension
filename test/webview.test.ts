@@ -5,7 +5,7 @@ import { getWebviewHtml } from "../src/webview";
 
 test("webview HTML applies its nonce to inline resources and blocks external sources", () => {
   const nonce = "test-nonce";
-  const html = getWebviewHtml(nonce);
+  const html = getWebviewHtml(nonce, "0.1.0");
 
   assert.match(html, /default-src 'none'/);
   assert.match(html, /style-src 'nonce-test-nonce'/);
@@ -17,7 +17,7 @@ test("webview HTML applies its nonce to inline resources and blocks external sou
 });
 
 test("webview keeps the chat controls and visible privacy notice", () => {
-  const html = getWebviewHtml("test-nonce");
+  const html = getWebviewHtml("test-nonce", "0.1.0");
 
   assert.match(html, /id="new-chat"/);
   assert.match(html, /id="messages"/);
@@ -79,8 +79,8 @@ class FakeElement {
   }
 }
 
-function startWebviewScript() {
-  const html = getWebviewHtml("test-nonce");
+function startWebviewScript(savedState?: unknown) {
+  const html = getWebviewHtml("test-nonce", "0.1.0");
   const script = html.match(/<script nonce="test-nonce">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script);
 
@@ -88,21 +88,32 @@ function startWebviewScript() {
   const emptyState = new FakeElement("p");
   emptyState.textContent = "Empty state";
   messages.append(emptyState);
+  const introduction = new FakeElement("section");
+  introduction.hidden = true;
 
   const elements = new Map<string, FakeElement>([
     ["#composer", new FakeElement("form")],
     ["#message-input", new FakeElement("textarea")],
     ["#messages", messages],
     ["#empty-state", emptyState],
+    ["#introduction", introduction],
+    ["#start-chat", new FakeElement("button")],
     ["#loading", new FakeElement("div")],
     ["#send-button", new FakeElement("button")],
     ["#new-chat", new FakeElement("button")]
   ]);
   const windowListeners = new Map<string, (event: any) => void>();
   const postedMessages: unknown[] = [];
+  let state = savedState;
   const context = {
     acquireVsCodeApi: () => ({
-      postMessage: (message: unknown) => postedMessages.push(message)
+      postMessage: (message: unknown) => {
+        postedMessages.push(message);
+      },
+      getState: () => state,
+      setState: (nextState: unknown) => {
+        state = nextState;
+      }
     }),
     crypto: {
       randomUUID: () => "b94d27b9-934d-3e08-a52e-52d7da7dabfa"
@@ -122,10 +133,14 @@ function startWebviewScript() {
   };
 
   runInNewContext(script, context);
+  const initializationMessages = [...postedMessages];
+  postedMessages.length = 0;
 
   return {
     elements,
     postedMessages,
+    initializationMessages,
+    getState: () => state,
     sendForm() {
       elements.get("#composer")?.requestSubmit();
     },
@@ -137,6 +152,34 @@ function startWebviewScript() {
     }
   };
 }
+
+test("introduction is shown once, remembers that it was seen, and can be reopened", () => {
+  const firstView = startWebviewScript();
+  const introduction = firstView.elements.get("#introduction");
+  const startChat = firstView.elements.get("#start-chat");
+  assert.ok(introduction && startChat);
+
+  assert.equal(introduction.hidden, false);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(firstView.getState())),
+    { hasSeenIntroduction: true }
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(firstView.initializationMessages)),
+    [{ type: "ready" }]
+  );
+
+  const reopenedView = startWebviewScript(firstView.getState());
+  const reopenedIntroduction = reopenedView.elements.get("#introduction");
+  const reopenedStartChat = reopenedView.elements.get("#start-chat");
+  assert.ok(reopenedIntroduction && reopenedStartChat);
+  assert.equal(reopenedIntroduction.hidden, true);
+
+  reopenedView.receive({ type: "showIntroduction" });
+  assert.equal(reopenedIntroduction.hidden, false);
+  reopenedStartChat.dispatch("click");
+  assert.equal(reopenedIntroduction.hidden, true);
+});
 
 test("webview sends the submitted question and clears loading on success", () => {
   const webview = startWebviewScript();

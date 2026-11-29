@@ -1,6 +1,6 @@
 import { MAX_QUESTION_LENGTH } from "./constants";
 
-export function getWebviewHtml(nonce: string): string {
+export function getWebviewHtml(nonce: string, version: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -110,6 +110,33 @@ export function getWebviewHtml(nonce: string): string {
       line-height: 1.4;
     }
 
+    .introduction {
+      margin: 12px;
+      padding: 14px;
+      border: 1px solid var(--vscode-panel-border);
+      border-radius: 8px;
+      background: var(--vscode-editor-background);
+      line-height: 1.5;
+    }
+
+    .introduction[hidden] { display: none; }
+    .introduction h2 { margin: 0 0 6px; font-size: 15px; }
+    .introduction p { margin: 8px 0; }
+    .introduction ul { margin: 8px 0; padding-left: 20px; }
+    .introduction .version {
+      color: var(--vscode-descriptionForeground);
+      font-size: 11px;
+    }
+
+    .start-chat {
+      margin-top: 6px;
+      padding: 7px 10px;
+      color: var(--vscode-button-foreground);
+      background: var(--vscode-button-background);
+    }
+
+    .start-chat:hover { background: var(--vscode-button-hoverBackground); }
+
     .message {
       max-width: 100%;
       padding: 10px 11px;
@@ -195,7 +222,19 @@ export function getWebviewHtml(nonce: string): string {
     <div class="brand"><span class="brand-mark" aria-hidden="true">F</span><span>FLRRC Engine</span></div>
     <button class="new-chat" id="new-chat" type="button" aria-label="Start a new chat">New Chat</button>
   </header>
-  <p class="privacy-notice">Submitted questions are sent to the public Hugging Face FLRRC Space for inference. Do not include sensitive information.</p>
+  <p class="privacy-notice">Submitted questions are sent to the public Hugging Face FLRRC Space for inference. Never submit passwords, secrets, private keys, or confidential information.</p>
+  <section class="introduction" id="introduction" aria-labelledby="introduction-title" hidden>
+    <h2 id="introduction-title">Welcome to FLRRC Engine</h2>
+    <p class="version">Version ${version}</p>
+    <p>FLRRC means <strong>Facts, Logic, Reasoning, Representation, and Conclusion</strong>. This decision-support assistant uses the author's FLRRC Decision Engine through a public Hugging Face Space.</p>
+    <ul>
+      <li>Open this sidebar from the FLRRC Engine icon in the Activity Bar.</li>
+      <li>Enter a decision-making question below and select <strong>Send</strong>.</li>
+      <li>An internet connection is required. Your submitted question is sent to the public Space for inference.</li>
+    </ul>
+    <p>Do not submit passwords, secrets, private keys, or confidential information.</p>
+    <button class="start-chat" id="start-chat" type="button">Start a chat</button>
+  </section>
   <main class="messages" id="messages" aria-live="polite">
     <p class="empty-state" id="empty-state">Ask a question to get a response from FLRRC Engine.</p>
   </main>
@@ -210,12 +249,35 @@ export function getWebviewHtml(nonce: string): string {
     const input = document.querySelector("#message-input");
     const messages = document.querySelector("#messages");
     const emptyState = document.querySelector("#empty-state");
+    const introduction = document.querySelector("#introduction");
+    const startChatButton = document.querySelector("#start-chat");
     const loading = document.querySelector("#loading");
     const sendButton = document.querySelector("#send-button");
     const newChatButton = document.querySelector("#new-chat");
     let pendingRequestId;
+    const previousState = vscode.getState();
+    const webviewState = previousState && typeof previousState === "object" ? previousState : {};
+
+    function showIntroduction() {
+      introduction.hidden = false;
+    }
+
+    function hideIntroduction() {
+      introduction.hidden = true;
+    }
+
+    if (!webviewState.hasSeenIntroduction) {
+      showIntroduction();
+      vscode.setState({ ...webviewState, hasSeenIntroduction: true });
+    }
+
+    startChatButton.addEventListener("click", () => {
+      hideIntroduction();
+      input.focus();
+    });
 
     function addMessage(role, text, labelText) {
+      hideIntroduction();
       emptyState.remove();
       const message = document.createElement("article");
       message.className = "message " + role;
@@ -249,6 +311,10 @@ export function getWebviewHtml(nonce: string): string {
 
     window.addEventListener("message", (event) => {
       const message = event.data;
+      if (message && message.type === "showIntroduction") {
+        showIntroduction();
+        return;
+      }
       if (!message || message.requestId !== pendingRequestId) return;
 
       if (message.type === "response" && typeof message.response === "string") {
@@ -277,10 +343,13 @@ export function getWebviewHtml(nonce: string): string {
         pendingRequestId = undefined;
       }
       setLoading(false);
+      hideIntroduction();
       messages.replaceChildren(emptyState);
       input.value = "";
       input.focus();
     });
+
+    vscode.postMessage({ type: "ready" });
   </script>
 </body>
 </html>`;

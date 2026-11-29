@@ -1,7 +1,7 @@
 {
   "name": "flrrc-engine",
   "displayName": "FLRRC Engine",
-  "description": "An independent developer chat sidebar for the FLRRC Engine.",
+  "description": "An AI-powered decision-support assistant for Visual Studio Code, powered by the FLRRC Decision Engine.",
   "version": "0.1.0",
   "publisher": "flrrc",
   "license": "MIT",
@@ -16,7 +16,8 @@
     "Other"
   ],
   "activationEvents": [
-    "onView:flrrcEngine.sidebar"
+    "onView:flrrcEngine.sidebar",
+    "onCommand:flrrcEngine.showIntroduction"
   ],
   "main": "./out/src/extension.js",
   "scripts": {
@@ -27,6 +28,12 @@
     "package": "vsce package"
   },
   "contributes": {
+    "commands": [
+      {
+        "command": "flrrcEngine.showIntroduction",
+        "title": "FLRRC Engine: Show Introduction"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
